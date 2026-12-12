@@ -37,6 +37,14 @@ class Reader:
         v = self.u8()
         return self.u16() if v == 255 else v
 
+    def skip_extension(self):
+        # MTEF 5 FUTURE records carry a variable-width unsigned byte count.
+        # Read it first because uint() itself advances the cursor.
+        size = self.uint()
+        if size > len(self.b) - self.p:
+            raise Bad(f'truncated extension at {self.p}: expected {size} bytes')
+        self.p += size
+
     def zstr(self):
         e = self.b.index(0, self.p)
         s = self.b[self.p:e]
@@ -81,6 +89,8 @@ class Reader:
     def defs(self):
         """definition records up to the first equation-body record"""
         while True:
+            if self.p >= len(self.b):
+                raise Bad('truncated after definition records')
             tag = self.b[self.p]
             if tag == 17:                           # FONT_DEF
                 self.p += 1; self.uint(); self.zstr()
@@ -100,7 +110,8 @@ class Reader:
                 if opt & 4:
                     self.zstr()
             elif tag >= 100:
-                self.p += 1; self.p += self.u16()
+                self.p += 1
+                self.skip_extension()
             else:
                 return
 
@@ -199,7 +210,7 @@ class Reader:
                 if self.uint():
                     self.u8()
         elif tag >= 100:
-            self.p += self.u16()
+            self.skip_extension()
         else:
             raise Bad(f'unknown record {tag} at {self.p - 1}')
 
@@ -245,11 +256,12 @@ def main():
         except Exception as e:
             bad += 1
             if bad <= 8:
-                print('BAD', n, sizes, type(e).__name__, e)
+                print('PARSE ERROR', n, sizes, type(e).__name__, e)
             if k == dump:
                 print(n, sizes)
-    print(f'{ok} parsed, {bad} malformed')
+    print(f'{ok} parsed, {bad} parse errors')
+    return 1 if bad else 0
 
 
 if __name__ == '__main__':
-    main()
+    raise SystemExit(main())

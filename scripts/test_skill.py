@@ -223,5 +223,75 @@ class HouseStyleAndGenuineMathTypeTest(unittest.TestCase):
         self.assertIn('mathbackground="black"', m)              # bar accent as a rule
 
 
+class ReferenceAuditTest(unittest.TestCase):
+    def test_normal_body_and_inherited_size(self):
+        import audit_format as audit
+        from docx.shared import Pt
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'sample.docx'
+            doc = Document()
+            doc.styles['Normal'].font.size = Pt(12)
+            run = doc.add_paragraph('Body text').runs[0]
+            doc.save(path)
+            style = audit.reference_body(Document(path))
+            self.assertEqual(style, 'Normal')
+            ref = audit.extract(path, style)
+            self.assertFalse(audit.compare(audit.extract(path, style), ref))
+            run.font.size = Pt(14)
+            doc.save(path)
+            self.assertTrue(audit.compare(audit.extract(path, style), ref))
+
+    def test_missing_style_and_template_defaults(self):
+        import audit_format as audit
+        path = ROOT / 'assets' / 'manuscript-template.docx'
+        self.assertFalse(audit.compare(audit.extract(path), None))
+        self.assertTrue(audit.compare(audit.extract(path, 'No such style'), None))
+
+    def test_geometry_matters_with_reference(self):
+        import audit_format as audit
+        from docx.shared import Cm
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'sample.docx'
+            doc = Document()
+            doc.add_paragraph('Body')
+            doc.save(path)
+            ref = audit.extract(path, 'Normal')
+            doc.sections[0].top_margin = Cm(5)
+            doc.save(path)
+            self.assertTrue(audit.compare(audit.extract(path, 'Normal'), ref))
+
+
+class MTEFExtensionTest(unittest.TestCase):
+    # Minimal MTEF 5 header, including application name and equation options.
+    header = b'\x05\x01\x00\x07\x00DSMT7\x00\x00'
+
+    def test_extension_in_definitions_and_body(self):
+        from mtef_check import check
+        for n in (0, 24, 254, 255, 300):
+            length = bytes([n]) if n < 255 else b'\xff' + n.to_bytes(2, 'little')
+            ext = b'\x66' + length + b'T' * n
+            with self.subTest(n=n):
+                app, result = check(self.header + ext + b'\x0a' + ext + b'\x0b\x00')
+                self.assertEqual((app, result), ('DSMT7', ['SIZE10', 'SIZE11']))
+
+    def test_truncated_extension(self):
+        from mtef_check import Bad, check
+        for prefix in (b'', b'\x0a'):
+            for length in (b'\x08', b'\xff\x00\x01'):
+                with self.assertRaises(Bad):
+                    check(self.header + prefix + b'\x66' + length + b'abc\x00')
+
+    def test_cli_signals_parse_error(self):
+        from unittest.mock import patch
+        import mtef_check
+        import contextlib
+        import io
+        bad = self.header + b'\x66\x20X\x00'
+        with patch.object(sys, 'argv', ['mtef_check.py', 'test.docx']), \
+             patch.object(mtef_check, 'equations', return_value=[('test', bad, (0, 0))]), \
+             contextlib.redirect_stdout(io.StringIO()):
+            self.assertNotEqual(mtef_check.main(), 0)
+
+
 if __name__=='__main__':
     unittest.main(verbosity=2)

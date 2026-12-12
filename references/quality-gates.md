@@ -1,10 +1,15 @@
 # Journal manuscript production release gates
 
+Select checks for the requested output. Sections 1, 2 (builder), and 4 cover
+the generator path. Apply the relevant existing-object checks for an edit.
+Use section 3 for layout and section 6 for submission. Scientific integrity
+and disclosure of untested compatibility apply throughout.
+
 ## 0. Scientific integrity (required for every publication draft)
 
 - Preserve source text, equations, parameter definitions, datasets, figure paths and reference provenance. Do not invent citations, numerical results, experimental validation, model derivations or performance claims.
-- Run `scripts/lint_manuscript.py input.json --submission`. Resolve all errors and inspect warnings. A linter cannot independently fact-check the science.
-- For user-provided drafts, prefer surgical edits. Keep an editorial change summary separate from the manuscript.
+- For a structured submission input, run `scripts/lint_manuscript.py input.json --submission`. Resolve all errors and inspect warnings. A linter cannot independently fact-check the science.
+- Use local edits for proofreading. Respect the scope of any requested restructuring. Keep an editorial change summary separate from the manuscript.
 - Label *synthetic tests* as such. The sample JSON and illustration must never be used as scientific evidence.
 
 ## 1. Environment
@@ -21,6 +26,13 @@ Run the builder without `--layout-preview`. It must report all expected equation
 - Correct Word `SEQ` / `REF` field and bookmark targets
 - No stray placeholder or `MERGEFORMAT` visible text
 
+For MTEF 5 inspection, `python scripts/mtef_check.py file.docx` reports parse
+errors with a nonzero status. Check the count against an independent inventory.
+A parsing error needs investigation before inferring object damage. The reader
+skips length-delimited extension payloads as specified under record types and
+unsigned integers in [MTEF 5](https://rtf2latex2e.sourceforge.net/MTEF5.html).
+A successful parse does not verify the contents of those extensions.
+
 ### MathType gate (generated equations; release blocker)
 
 `python scripts/mathtype_gate.py out.docx` must pass (`build_paper.py` runs it and refuses the output otherwise):
@@ -30,7 +42,7 @@ made Windows Word/MathType reject generated objects, but they do not replace the
 
 ## 3. Word layout
 
-Run `scripts/audit_format.py file.docx`. Render *all pages* with the packaged DOCX renderer where available. Review each page image for text clipping, equation preview sizing, figure captions, table headings, page overflow, poor page breaks, missing Unicode glyphs and invalid references. Correct and re-render until clean.
+For a supplied template run `python scripts/audit_format.py file.docx --reference template.docx`. Set `--body-style NAME` when needed. Only the built-in profile uses `python scripts/audit_format.py file.docx` without a reference. Verify unsampled content and actual appearance separately. Render all pages for final release, or the affected pages for a local check. Review each page image for text clipping, equation preview sizing, figure captions, table headings, page overflow, poor page breaks, missing Unicode glyphs and invalid references. Correct and re-render until clean.
 
 Headless LibreOffice may show MathType OLE differently from Windows Word; it is a **visual check**, not an interoperability certificate. It ignores `w:position` on OLE objects (genuine MathType documents also show raised inline formulas there) and draws only the preview PNG, never the MTEF: never judge equation baselines or MathType content from it.
 
