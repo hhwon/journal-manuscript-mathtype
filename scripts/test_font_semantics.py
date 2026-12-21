@@ -42,14 +42,14 @@ def run(source: Path):
     assert ref['full_size']=={'value':'12','unit':'pt'}
     for latex,roles in TESTS.items():
         actual=make_mtef(latex,original)
-        assert read_font_profile(actual)==ref
+        assert read_font_profile(actual)==dict(ref,extensions=[])
         audit=validate_subset_mtef(actual)
         got=[g['role'] for g in audit['characters']]
         assert got==roles,(latex,got,roles)
         if '\\sin' in latex or '\\operatorname' in latex:
             assert audit['function_starts'] >= 1
         print('PASS',latex,'roles:',','.join(got))
-    for unsupported in (r'\epsilon',r'\varphi',r'\boldsymbol{\sigma}',r'\int_0^1',r'\text{a b}'):
+    for unsupported in (r'\epsilon',r'\boldsymbol{\sigma}',r'\int_0^1',r'\text{a b}'):
         try:make_mtef(unsupported,original)
         except ValueError:pass
         else:raise AssertionError('Unsupported variant silently accepted: '+unsupported)

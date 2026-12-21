@@ -13,16 +13,19 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cfb_treecheck  # noqa: E402
+from mtef_compat import audit
 import mtef_check  # noqa: E402
 
 
 def gate(docx, unmapped_symbols=()):
-    report = {'objects': 0, 'malformed_mtef': [], 'invalid_tree': [], 'update_fields': False,
+    report = {'objects': 0, 'symbol_errors': [], 'symbol_warnings': [], 'malformed_mtef': [], 'invalid_tree': [], 'update_fields': False,
               'symbol_chars_without_position': sorted(unmapped_symbols)}
     for name, mtef, _ in mtef_check.equations(docx):
         report['objects'] += 1
         try:
-            mtef_check.check(mtef)
+            result = audit(mtef)
+            for level in ('errors', 'warnings'):
+                report['symbol_' + level].extend({'part': name, **x} for x in result[level])
         except Exception as exc:
             report['malformed_mtef'].append(f'{name}: {exc}')
     z = zipfile.ZipFile(docx)
@@ -34,7 +37,7 @@ def gate(docx, unmapped_symbols=()):
     if 'word/settings.xml' in z.namelist():
         report['update_fields'] = bool(re.search(rb'<w:updateFields', z.read('word/settings.xml')))
     report['pass'] = not (report['malformed_mtef'] or report['invalid_tree'] or report['update_fields']
-                          or report['symbol_chars_without_position'])
+                          or report['symbol_chars_without_position'] or report['symbol_errors'])
     return report
 
 

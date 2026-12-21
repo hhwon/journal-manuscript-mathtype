@@ -71,11 +71,12 @@ def _nodes(nodes):
 def make_mtef_explicit(latex: str, seed: bytes,inline:bool=False):
     tree=LatexSubset(latex).read()
     preamble=bytearray(find_style_prefix(seed))
-    if b'Times New Roman\x00' not in preamble or b'Symbol\x00' not in preamble:
-        raise ValueError('A real TNR/Symbol MathType donor is required')
-    # Reject unconventional font order rather than assigning the wrong font.
-    ix_t=preamble.index(b'Times New Roman\x00');ix_s=preamble.index(b'Symbol\x00')
-    if not (ix_t<ix_s):raise ValueError('Unexpected source font definition order')
+    from mtef_font_audit import read_font_profile
+    profile=read_font_profile(seed)
+    if [f['name'] for f in profile['fonts'][:2]] != ['Times New Roman','Symbol']:
+        raise ValueError('Expected Times New Roman and Symbol as the first two fonts')
+    if profile['explicit_font_styles']:
+        raise ValueError('Donor already defines explicit style indexes')
     key_end=preamble.index(b'\x00',5)
     preamble[key_end+1]=1 if inline else 0
     return bytes(preamble)+font_style_records()+b'\x0a\x01\x00'+_nodes(tree)+b'\x00\x00'

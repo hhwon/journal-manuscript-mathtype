@@ -19,21 +19,14 @@ GREEK={
  'varepsilon':'\u03b5','zeta':'\u03b6','eta':'\u03b7',
  'theta':'\u03b8','lambda':'\u03bb','mu':'\u03bc','nu':'\u03bd',
  'xi':'\u03be','pi':'\u03c0','rho':'\u03c1','sigma':'\u03c3',
- 'tau':'\u03c4','phi':'\u03c6','chi':'\u03c7',
+ 'tau':'\u03c4','phi':'ϕ','varphi':'φ','vartheta':'ϑ','kappa':'κ','iota':'ι','upsilon':'υ','chi':'\u03c7',
  'psi':'\u03c8','omega':'\u03c9','Gamma':'\u0393','Delta':'\u0394',
  'Theta':'\u0398','Lambda':'\u039b','Pi':'\u03a0','Sigma':'\u03a3',
  'Phi':'\u03a6','Omega':'\u03a9',
 }
-# 8-bit positions within the Symbol encoding, where known. For a few glyphs
-# no 8-bit encoding is emitted; MTCode remains the unambiguous Unicode value.
-SYM_POS={
- '\u03b1':'a','\u03b2':'b','\u03b3':'g','\u03b4':'d','\u03b5':'e',
- '\u03b8':'q','\u03bb':'l','\u03bc':'m','\u03bd':'n','\u03be':'x',
- '\u03c0':'p','\u03c1':'r','\u03c3':'s','\u03c4':'t','\u03c6':'f',
- '\u03c7':'c','\u03c8':'y','\u03c9':'w',
- '\u0393':'G','\u0394':'D','\u0398':'Q','\u039b':'L',
- '\u03a0':'P','\u03a3':'S','\u03a6':'F','\u03a9':'W',
-}
+# Match the LaTeX preview and the generator, including distinct phi variants.
+from mtef_positions import GREEK_POS
+SYM_POS={ch:chr(GREEK_POS[ch]) for ch in GREEK.values()}
 SYMBOLS={
  '=': (0x003D,0x3D), '+':(0x002B,0x2B),'-':(0x2212,0x2D),
  '*':(0x00D7,0xB4), '/':(0x002F,0x2F),'(':(0x0028,0x28),
@@ -173,7 +166,7 @@ def semantic_role(node: Glyph) -> str:
     raise ValueError('Unsupported mathematical glyph '+repr(ch))
 
 
-def glyph_record(glyph: Glyph | str) -> bytes:
+def glyph_record(glyph: Glyph | str, greek_fonts=None) -> bytes:
     """Emit a CHAR record whose typeface selects the correct MathType style."""
     if isinstance(glyph,str):glyph=Glyph(glyph)
     ch=glyph.ch
@@ -185,6 +178,12 @@ def glyph_record(glyph: Glyph | str) -> bytes:
     if ch in SYM_POS:
         if role not in ('lcgreek','ucgreek'):
             raise ValueError('Greek font override not yet supported')
+        if greek_fonts is not None:
+            font = greek_fonts.get(role)
+            if font == 'Times New Roman':
+                return bytes([2,func,tp])+struct.pack('<H',n)
+            if font != 'Symbol':
+                raise ValueError(f'Unsupported Greek font: {font}')
         return b'\x02'+bytes([4|func,tp])+struct.pack('<H',n)+SYM_POS[ch].encode('ascii')
     if ch.isascii() and ch.isalpha():
         if role not in ('variable','function','text','vector'):
@@ -200,32 +199,32 @@ def glyph_record(glyph: Glyph | str) -> bytes:
     raise ValueError(f'No MTEF glyph encoding for {ch!r}')
 
 
-def _slot(content: tuple | None) -> bytes:
+def _slot(content: tuple | None, greek_fonts) -> bytes:
     if content is None:
         return b'\x01\x01' # null line, no END
-    return b'\x01\x00'+encode_nodes(content)+b'\x00'
+    return b'\x01\x00'+encode_nodes(content, greek_fonts)+b'\x00'
 
 
-def encode_nodes(nodes: tuple) -> bytes:
+def encode_nodes(nodes: tuple, greek_fonts=None) -> bytes:
     out=bytearray()
     for n in nodes:
         if isinstance(n,Glyph):
-            out+=glyph_record(n)
+            out+=glyph_record(n, greek_fonts)
         elif isinstance(n,Script):
             # 27 subscript, 28 superscript, 29 sub+sup. MTEF template
             # contains sub then super slots, with explicit size transitions.
             selector=29 if n.sub is not None and n.sup is not None else (27 if n.sub is not None else 28)
             out+=bytes([3,0,selector,0,0,11])
-            out+=_slot(n.sub)
-            out+=_slot(n.sup)
+            out+=_slot(n.sub, greek_fonts)
+            out+=_slot(n.sup, greek_fonts)
             out+=b'\x00\x0a' # END template, restore full size
         elif isinstance(n,Fraction):
             out+=b'\x03\x00\x0b\x00\x00'
-            out+=_slot(n.num)+_slot(n.den)+b'\x00'
+            out+=_slot(n.num, greek_fonts)+_slot(n.den, greek_fonts)+b'\x00'
         elif isinstance(n,Root):
             out+=b'\x03\x00\x0a\x00\x00'
-            out+=_slot(n.rad)
-            out+=b'\x0b'+_slot(None)+b'\x00\x0a'
+            out+=_slot(n.rad, greek_fonts)
+            out+=b'\x0b'+_slot(None, greek_fonts)+b'\x00\x0a'
         else:raise TypeError(type(n))
     return bytes(out)
 
@@ -233,19 +232,32 @@ def encode_nodes(nodes: tuple) -> bytes:
 def find_style_prefix(original_mtef: bytes) -> bytes:
     if len(original_mtef)<200 or original_mtef[0]!=5:
         raise ValueError('Only real MTEF v5 MathType donor with style definitions')
-    # Sampled real MTEF v5 styles have a FULL size followed by a LINE(0)
-    # immediately before formula contents. Unlike a blind split, ensure
-    # expected key and selected preamble structure are present.
-    if b'DSMT' not in original_mtef[:30]:
+    from mtef_check import Reader
+    from mtef_font_audit import read_font_profile
+    r=Reader(original_mtef)
+    if not r.header().startswith('DSMT'):
         raise ValueError('Expected MathType style donor (DSMT)')
-    candidates=[i for i in range(170,min(350,len(original_mtef)-2))
-                if original_mtef[i:i+3]==b'\x0a\x01\x00']
-    if len(candidates)!=1:
-        raise ValueError(f'Ambiguous/unsupported style preamble: {candidates}')
-    result=original_mtef[:candidates[0]]
-    if b'\x12\x00' not in result[80:150]:
-        raise ValueError('No equation preferences in style donor')
-    return result
+    r.defs()
+    if original_mtef[r.p:r.p+3]!=bytes((10,1,0)):
+        raise ValueError('Unsupported donor body, expected FULL and LINE')
+    profile=read_font_profile(original_mtef)
+    # TeX input metadata belongs to the old expression, not its style.
+    result=bytearray(original_mtef[:r.p])
+    for off,end,tag in reversed(profile['extensions']):
+        if tag!=102 or not original_mtef[off:end].endswith(b'\0'):
+            raise ValueError('Unsupported donor extension')
+        ext=Reader(original_mtef);ext.p=off+1
+        length=ext.uint()
+        if not original_mtef[ext.p:ext.p+length].startswith(b'TeX Input Language\0'):
+            raise ValueError('Unknown donor input metadata')
+        del result[off:end]
+    return bytes(result)
+
+
+def _greek_fonts(mtef):
+    from mtef_font_audit import read_font_profile
+    styles = read_font_profile(mtef)['styles']
+    return {role: styles[i]['font'] for i, role in enumerate(('lcgreek','ucgreek'), 3)}
 
 
 def make_mtef(latex: str, style_seed: bytes, inline=False) -> bytes:
@@ -257,13 +269,22 @@ def make_mtef(latex: str, style_seed: bytes, inline=False) -> bytes:
     eqopt=app_end+1
     if eqopt>=len(preamble):raise ValueError('Missing MTEF equation options')
     preamble[eqopt]=1 if inline else 0
-    return bytes(preamble)+b'\x0a\x01\x00'+encode_nodes(ast)+b'\x00\x00'
+    output=bytes(preamble)+b'\x0a\x01\x00'+encode_nodes(ast, _greek_fonts(style_seed))+b'\x00\x00'
+    from mtef_compat import audit
+    issues=audit(output)['errors']
+    if issues:raise ValueError(f'Incompatible donor or symbol: {issues[0]}')
+    return output
 
 
 def validate_subset_mtef(mtef: bytes) -> dict:
     # Validate nested object lists and char records for *our generated subset*.
-    start=mtef.find(b'\x0a\x01\x00',170)
-    if start<0:raise ValueError('Missing initial MTEF SIZE_FULL/LINE')
+    from mtef_check import Reader
+    reader=Reader(mtef)
+    reader.header()
+    reader.defs()
+    start=reader.p
+    greek_fonts=_greek_fonts(mtef)
+    if mtef[start:start+3]!=bytes((10,1,0)):raise ValueError('Missing initial MTEF SIZE_FULL/LINE')
     i=start+3
     count=0
     templates=0
@@ -296,11 +317,13 @@ def validate_subset_mtef(mtef: bytes) -> dict:
                     if ch not in '0123456789' or fontpos is not None:
                         raise ValueError('Invalid number encoding')
                 elif role in ('lcgreek','ucgreek'):
-                    if ch not in SYM_POS or fontpos!=ord(SYM_POS[ch]) or ch.isupper() != (role=='ucgreek'):
+                    font=greek_fonts[role]
+                    expected=ord(SYM_POS[ch]) if ch in SYM_POS and font=='Symbol' else None
+                    if font not in ('Times New Roman','Symbol') or ch not in SYM_POS or fontpos!=expected or ch.isupper() != (role=='ucgreek'):
                         raise ValueError('Invalid Greek font position/typeface')
                 elif role=='symbol':
-                    if fontpos is None:
-                        raise ValueError('Missing Symbol font position')
+                    if (code,fontpos) not in SYMBOLS.values():
+                        raise ValueError('Invalid Symbol font position')
                 if opts&2:
                     if role!='function':raise ValueError('Function-start flag used outside Function style')
                     fn_starts+=1

@@ -39,6 +39,15 @@ from mtef_font_audit import read_font_profile
 
 OLE_REL='http://schemas.openxmlformats.org/officeDocument/2006/relationships/oleObject'
 IMG_REL='http://schemas.openxmlformats.org/officeDocument/2006/relationships/image'
+SYMBOL_CASES = [
+    ('S1', 'Phi variants', r'\phi+\varphi+\Phi', 'synthesized'),
+    ('S2', 'Theta variants', r'\theta+\vartheta+\Theta', 'synthesized'),
+    ('S3', 'Subscripts', r'\theta_{c}+\theta_{h}+\theta_{r}', 'synthesized'),
+    ('S4', 'Machine precision', r'\varepsilon_{\mathrm{mach}}', 'synthesized'),
+    ('S5', 'Greek coordinates', r'\zeta+\eta+\xi+\mu+\nu', 'synthesized'),
+    ('S6', 'Division', r'L_{c}/W', 'synthesized'),
+]
+
 FORMULAS=[
  ('A1','Basic Latin',r'E=kT','synthesized'),
  ('A2','Greek variables',r'\sigma=E\varepsilon','synthesized'),
@@ -103,7 +112,7 @@ def _make_table(doc, label, desc, expected, preview_status):
     if expected:
         p=doc.add_paragraph()
         p.paragraph_format.space_after=Pt(8)
-        r=p.add_run('Expected LaTeX:  '+expected)
+        r=p.add_run('Expected LaTeX  '+expected)
         r.font.name='Consolas';r.font.size=Pt(8)
     return rp
 
@@ -131,6 +140,8 @@ def _serialize(root):
 
 
 def build(source: Path, output: Path, formulas=None):
+    if source.resolve() == output.resolve():
+        raise ValueError('Refusing to overwrite the donor')
     rows=list(FORMULAS if formulas is None else formulas)
     if not rows or len({r[0] for r in rows})!=len(rows):
         raise ValueError("Formula IDs must be nonempty and unique")
@@ -147,11 +158,12 @@ def build(source: Path, output: Path, formulas=None):
             raise ValueError('Unexpected source MTEF variable style; refuse silent font mismatch')
         if font_styles['Number']['font'] != 'Times New Roman' or font_styles['Number']['italic']:
             raise ValueError('Unexpected source MTEF number style; refuse silent font mismatch')
-        control=source_doc.by_index(2)
-        control_ole=z.read(control.object_part)
-        control_preview=z.read(control.preview_part)
         donor_xml=deepcopy(source_doc.objects[0].getparent())
-        control_xml=deepcopy(source_doc.objects[1].getparent())
+        if any(row[3]=='original' for row in rows):
+            control=source_doc.by_index(2)
+            control_ole=z.read(control.object_part)
+            control_preview=z.read(control.preview_part)
+            control_xml=deepcopy(source_doc.objects[1].getparent())
     # Calculate all mathematical OLE contents before touching DOCX XML.
     payloads=[]
     synthesized={}
@@ -197,7 +209,7 @@ def build(source: Path, output: Path, formulas=None):
     sub.alignment=WD_ALIGN_PARAGRAPH.CENTER
     sub.add_run('Self-owned MTEF/CFB writer | Font semantics (Text / Function / Variable / Greek / Vector / Number)').italic=True
     doc.add_heading('Purpose and procedure',level=1)
-    doc.add_paragraph('This file contains real Equation.DSMT4 MathType OLE parts, not Word OMML equations. Its editable MTEF styles specify 12 pt Times New Roman for variables/numbers/functions, and Symbol for Greek and operators. The independent PNG previews are rendered on Linux with Times-compatible serif typography. Windows MathType may regenerate the previews when the equations are edited.')
+    doc.add_paragraph('Each test contains an editable MathType equation and an independent Word preview. Compare the characters before and after running Format Equations on a copy.')
     for line in [
         '1. Open in Windows desktop Word with MathType 7 installed (prefer a disposable copy).',
         '2. Double-click the centre of each displayed equation. Confirm the MathType editor opens and the structure matches the expected LaTeX below it.',
@@ -224,7 +236,7 @@ def build(source: Path, output: Path, formulas=None):
         row.cells[0].text=label
         for c in row.cells[1:]:c.text='Pass / Fail'
     doc.add_paragraph('If any equation fails, please report the formula ID and a screenshot or exact error text. A failed equation is not proof the OLE object is not present; it distinguishes an application compatibility issue from structural packaging.')
-    temp=output.with_name('_ole_prebase.docx')
+    temp=BytesIO()
     output.parent.mkdir(parents=True,exist_ok=True)
     doc.save(temp)
     image_parts={}
@@ -296,7 +308,6 @@ def build(source: Path, output: Path, formulas=None):
                 out.writestr(item,changed.get(item.filename,z.read(item.filename)))
             for name,data in image_parts.items():out.writestr(name,data)
             for name,data in ole_parts.items():out.writestr(name,data)
-    temp.unlink(missing_ok=True)
     verified=FormulaDocument(output)
     if len(verified.formulas)!=len(rows):raise AssertionError('Formula inventory mismatch')
     for i in range(len(rows)):
@@ -332,7 +343,8 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--source',required=True,help='A genuine DOCX with Equation.DSMT4 MathType v5 OLE')
     p.add_argument('-o','--output',required=True)
+    p.add_argument('--symbols', action='store_true', help='Test Greek variants, subscripts and division')
     a=p.parse_args()
-    build(Path(a.source),Path(a.output))
+    build(Path(a.source),Path(a.output),SYMBOL_CASES if a.symbols else None)
 
 if __name__=='__main__':main()

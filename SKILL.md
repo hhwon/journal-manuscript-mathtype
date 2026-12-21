@@ -40,6 +40,17 @@ do not require this toolchain on their own.
 - **Prose edits.** Use the requested language, scope and project writing conventions.
   The [English style profile](references/language-profile.md) is optional.
 
+## Symbols that change after opening or updating
+
+For MTEF 5 formulas, run `python scripts/mtef_compat.py draft.docx` on the
+input and on each deliverable, including tracked copies. Compare the affected
+object, character code, font and position with the formula source. The report
+uses Word object order, including inline formulas and table cells. Exit 2
+flags errors or no objects. Exit 0 can still include warnings that need review.
+A preview can survive an incorrect editable character. Follow the
+[symbol checks](references/math-font-semantics.md#editable-symbols) before
+changing a variant or font. Keep edits to existing papers within scope.
+
 ## Check the actual baseline
 
 Run from the skill root. With a supplied reference use

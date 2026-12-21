@@ -37,8 +37,10 @@ A successful parse does not verify the contents of those extensions.
 
 `python scripts/mathtype_gate.py out.docx` must pass (`build_paper.py` runs it and refuses the output otherwise):
 every `Equation Native` parses as MTEF 5, every compound-file directory tree is valid, no `w:updateFields`, no
-Symbol-style character without its Symbol font position. These checks are structural; they found every defect that
-made Windows Word/MathType reject generated objects, but they do not replace the Windows test.
+missing or mismatched known Symbol positions. Review symbol warnings separately.
+Run `python scripts/mtef_compat.py out.docx` for positions in document order
+and [interpret the findings](math-font-semantics.md#editable-symbols).
+These checks cannot establish how MathType redraws a character.
 
 ## 3. Word layout
 
@@ -86,7 +88,7 @@ Use `python scripts/test_native_writer.py --source original-with-mathtype.docx`.
 - Verify every synthesized `CHAR` uses the expected MTEF typeface (biased by
   128), valid MTCode and valid 8-bit Symbol font position where required.
 - Verify `FUNC_START` is used for named functions; reject unknown variants
-  such as `\epsilon` and `\varphi` until their MTCode/font positions are verified.
+  such as `\epsilon` in the native subset. Check the distinct phi and theta variants.
 - Compare the original and generated font preference profiles, check each OLE
   and relationship structurally, then inspect PNG page renders.
 - Do **not** declare MathType font parity until the Windows editor displays the

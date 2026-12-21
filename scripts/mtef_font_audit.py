@@ -55,11 +55,23 @@ def read_font_profile(mtef: bytes):
     if len(mtef)<20 or mtef[0]!=5: raise ValueError('MTEF v5 required')
     end=mtef.index(b'\x00',5)
     pos=end+2  # application key and equation options
+    extensions=[]
     fonts=[]; encodings=[]; prefs=None; explicit_font_styles=[]
     while pos<len(mtef):
         rec=mtef[pos]; pos+=1
         if rec==10:break # SIZE_FULL is the start of equation body
-        if rec==19:
+        if rec>=100:
+            start=pos-1
+            length,pos=_uint(mtef,pos)
+            if length>len(mtef)-pos:raise ValueError('Truncated MTEF extension')
+            pos+=length
+            extensions.append((start,pos,rec))
+        elif rec==16:
+            flags=mtef[pos];pos+=1
+            pos+=8 if flags&1 else 6
+            if pos>len(mtef):raise ValueError('Truncated COLOR_DEF')
+            if flags&4:pos=mtef.index(0,pos)+1
+        elif rec==19:
             last=mtef.index(0,pos)
             encodings.append(mtef[pos:last].decode('latin1'))
             pos=last+1
@@ -99,7 +111,7 @@ def read_font_profile(mtef: bytes):
             raise ValueError(f'Unsupported MTEF definition record {rec} at {pos-1}')
     if prefs is None: raise ValueError('No EQN_PREFS record')
     return {'mtef_version':5, 'application':mtef[5:end].decode('ascii', errors='replace'),
-            'fonts':fonts,'encodings':encodings,'explicit_font_styles':explicit_font_styles,
+            'fonts':fonts,'extensions':extensions,'encodings':encodings,'explicit_font_styles':explicit_font_styles,
             'full_size':prefs['sizes'][0] if prefs['sizes'] else None,
             'styles':prefs['styles'],'sizes':prefs['sizes']}
 

@@ -268,7 +268,6 @@ def transform(mml):
     """MathML -> MathML with MathType's spacing, integral, bar and Symbol-style marks (preview only)."""
     from lxml import etree
     root = etree.fromstring(mml.encode('utf-8'))
-    greek_symbol = mtef_profile.PROFILE.greek == 'symbol'
     for s in list(root.iter(f'{{{M}}}msub', f'{{{M}}}msubsup', f'{{{M}}}munder', f'{{{M}}}munderover')):
         op = s[0]
         if _ln(op) != 'mo' or (op.text or '').strip() not in INTEGRALS:
@@ -327,7 +326,7 @@ def transform(mml):
             greek = mtef_profile.greek_face(t)
             if not greek:
                 op.set('data-sym', '1')
-            elif greek_symbol and op.get('mathvariant') not in ('bold', 'bold-italic'):
+            elif mtef_profile.PROFILE.styles[greek - 129][0] == "Symbol" and op.get('mathvariant') not in ('bold', 'bold-italic'):
                 op.set('data-sym', 'i' if greek == mtef_profile.LC_GREEK and op.get('mathvariant') != 'normal' else '1')
         if _ln(op) != 'mo':
             continue

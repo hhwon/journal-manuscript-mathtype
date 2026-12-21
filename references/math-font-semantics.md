@@ -84,3 +84,59 @@ CHAR typeface values rather than semantic MathType style identifiers. This is
 not the production default until a Windows comparison proves that the original
 MathType fonts display correctly and that editing/saving does not change them.
 Do not assume that success at reading FONT_DEF proves correct visual glyphs.
+
+## Editable symbols
+
+When an equation looks correct until Word opens MathType or runs Format Equations,
+keep the original file. On a copy compare the source, Word preview, editable
+character records and the saved result after an edit. Include short inline
+expressions, captions, tables and both sides of tracked replacements.
+
+    python scripts/mtef_compat.py input.docx > before.json
+    python scripts/ole_editor.py list input.docx --out inventory.json
+    python scripts/mtef_compat.py output.docx > after.json
+
+Match the 1-based object index and paragraph to the inventory and source.
+Replacements can move indexes. The report covers supported main-document OLE
+objects. It resolves style preferences and explicit font definitions at first
+use. Internal spacing and stretching typefaces are outside this test. Unknown
+slots, 16-bit positions and variant glyphs requiring a target font check can
+produce warnings. A missing or inconsistent known Symbol byte blocks the
+generated-file gate. A finding on a pre-existing object calls for inspection.
+It does not prove a visible defect or authorize a global rewrite.
+
+| LaTeX | MTCode | Symbol byte |
+|---|---|---|
+| `\phi` | ϕ U+03D5 | 66 |
+| `\varphi` | φ U+03C6 | 6A |
+| `\theta` | θ U+03B8 | 71 |
+| `\vartheta` | ϑ U+03D1 | 4A |
+| `\varepsilon` | ε U+03B5 | 65 |
+| `\zeta`, `\eta` | ζ U+03B6, η U+03B7 | 7A, 68 |
+
+Bytes in this table are hexadecimal. JSON positions are decimal. Greek in
+Times New Roman keeps its MTCode without a Symbol byte. Check lowercase and
+uppercase styles separately. Preserve vector weight, scalar italics, accents
+and scripts. Do not globally replace variants, turn a circle operator into a
+degree sign, or substitute a Latin lookalike. The native subset rejects
+`\epsilon` because a distinct form is not assured by its preview and Symbol
+slot. Use an approved donor for unsupported expressions.
+
+For a new expression written from a style donor, the native subset omits
+the donor's old TeX Input Language record and rejects unknown preamble
+extensions. For unchanged objects keep all bytes. A binary change inside
+an OLE stream has no Word text revision of its own. For reversible edits
+retain both complete objects and verify acceptance and rejection.
+
+Run `python scripts/test_mtef_compat.py` for synthetic fixtures. For a real
+Symbol-style donor run `python scripts/test_font_semantics.py --source sample.docx`
+and `python scripts/test_native_writer.py --source sample.docx`. Finish with
+[Windows acceptance](windows-acceptance.md) on representative inline,
+display and table expressions, including pairs of variants side by side.
+
+To make a Windows test sheet with six editable cases and a checklist, use
+a disposable output path and a supported genuine style donor. Keep the file
+local because it inherits OLE metadata from the donor.
+
+    python scripts/build_native_ole_test.py --symbols --source sample.docx -o symbols.docx
+    python scripts/mtef_compat.py symbols.docx

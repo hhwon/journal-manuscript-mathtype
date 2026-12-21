@@ -251,21 +251,7 @@ MT._preamble = _preamble
 # ---------------------------------------------------------------------------------------------------------------------
 # Characters
 # ---------------------------------------------------------------------------------------------------------------------
-# Adobe Symbol encoding (font positions); MTCode = the key's code point unless remapped in MTCODE
-SYMBOL_POS = {' ': 0x20, '!': 0x21, '∀': 0x22, '#': 0x23, '∃': 0x24, '%': 0x25, '&': 0x26, '∋': 0x27, '(': 0x28, ')': 0x29,
-              '∗': 0x2A, '*': 0x2A, '+': 0x2B, ',': 0x2C, '−': 0x2D, '-': 0x2D, '.': 0x2E, '/': 0x2F, ':': 0x3A, ';': 0x3B,
-              '<': 0x3C, '=': 0x3D, '>': 0x3E, '?': 0x3F, '≅': 0x40, '[': 0x5B, '∴': 0x5C, ']': 0x5D, '⊥': 0x5E, '_': 0x5F,
-              '{': 0x7B, '|': 0x7C, '}': 0x7D, '∼': 0x7E, '~': 0x7E, '′': 0xA2, '≤': 0xA3, '⁄': 0xA4, '∞': 0xA5, '↔': 0xAB,
-              '←': 0xAC, '↑': 0xAD, '→': 0xAE, '↓': 0xAF, '°': 0xB0, '±': 0xB1, '″': 0xB2, '≥': 0xB3, '×': 0xB4, '∝': 0xB5,
-              '∂': 0xB6, '•': 0xB7, '÷': 0xB8, '≠': 0xB9, '≡': 0xBA, '≈': 0xBB, '…': 0xBC, 'ℵ': 0xC0, 'ℑ': 0xC1, 'ℜ': 0xC2,
-              '℘': 0xC3, '⊗': 0xC4, '⊕': 0xC5, '∅': 0xC6, '∩': 0xC7, '∪': 0xC8, '⊃': 0xC9, '⊇': 0xCA, '⊄': 0xCB, '⊂': 0xCC,
-              '⊆': 0xCD, '∈': 0xCE, '∉': 0xCF, '∠': 0xD0, '∇': 0xD1, '∏': 0xD5, '√': 0xD6, '⋅': 0xD7, '·': 0xD7, '¬': 0xD8,
-              '∧': 0xD9, '∨': 0xDA, '⇔': 0xDB, '⇐': 0xDC, '⇑': 0xDD, '⇒': 0xDE, '⇓': 0xDF, '◊': 0xE0, '〈': 0xE1, '⟨': 0xE1,
-              '∑': 0xE5, '〉': 0xF1, '⟩': 0xF1, '∫': 0xF2}
-GREEK_POS = dict(zip('ΑΒΧΔΕΦΓΗΙϑΚΛΜΝΟΠΘΡΣΤΥςΩΞΨΖ', range(0x41, 0x5B))) | \
-    dict(zip('αβχδεφγηιϕκλμνοπθρστυϖωξψζ', range(0x61, 0x7B)))
-GREEK_POS.update({'φ': 0x6A, 'ϕ': 0x66, 'ϵ': 0x65, 'ϱ': 0x72, 'ϒ': 0xA1})          # as in genuine equations
-MTCODE = {'-': 0x2212, '*': 0x2217, '⟨': 0x2329, '⟩': 0x232A, '\u3008': 0x2329, '\u3009': 0x232A, '·': 0x22C5, '~': 0x223C}
+from mtef_positions import SYMBOL_POS, GREEK_POS, MTCODE
 FUNCTION_CHARS = set('()[]{}.,;:/')                 # Times (Function style) in genuine equations
 SYMBOL_STYLE = {c for c in SYMBOL_POS if c not in FUNCTION_CHARS and not c.isalnum() and c != ' '}
 
@@ -287,8 +273,10 @@ def char_record(ch, typeface, embell=b''):
         pos = SYMBOL_POS.get(ch)
         if pos is None:
             UNMAPPED_SYMBOLS.add(ch)
-    elif typeface in (LC_GREEK, UC_GREEK) and PROFILE.greek == 'symbol':
+    elif typeface in (LC_GREEK, UC_GREEK) and PROFILE.styles[typeface - 129][0] == 'Symbol':
         pos = GREEK_POS.get(ch)
+        if pos is None:
+            UNMAPPED_SYMBOLS.add(ch)
     if pos is not None:
         opt |= 0x04
     return (bytes([0x02, opt, typeface]) + code.to_bytes(2, 'little') + (bytes([pos]) if pos is not None else b'')

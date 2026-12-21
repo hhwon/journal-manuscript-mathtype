@@ -20,6 +20,8 @@ class Bad(Exception):
 class Reader:
     def __init__(self, b):
         self.b, self.p, self.out = b, 0, []
+        self.characters = []
+        self.body_fonts = []
 
     def u8(self):
         if self.p >= len(self.b):
@@ -143,10 +145,10 @@ class Reader:
             opt = self.u8(); self.nudge(opt)
             tf = self.u8()
             mt = None if opt & CHAR_NOMT else self.u16()
-            if opt & CHAR_ENC8:
-                self.u8()
-            elif opt & CHAR_ENC16:
-                self.u16()
+            if opt & CHAR_ENC8 and opt & CHAR_ENC16:
+                raise Bad('Conflicting CHAR encoding flags')
+            pos = self.u8() if opt & CHAR_ENC8 else self.u16() if opt & CHAR_ENC16 else None
+            self.characters.append((tf, mt, pos, opt))
             self.out.append(f'{ind}CHAR {chr(mt) if mt else "?"} tf={tf:#x} opt={opt:#x}')
             if opt & CHAR_EMBELL:
                 self.obj_list(depth + 1, 'EMBELL list')
@@ -182,7 +184,7 @@ class Reader:
         elif tag == 7:
             self.p -= 1; self.ruler()
         elif tag == 8:
-            self.uint(); self.u8()
+            self.body_fonts.append((len(self.characters), tag, self.uint(), self.u8()))
         elif tag == 9:                              # SIZE
             s = self.u8()
             if s == 101:
@@ -201,7 +203,7 @@ class Reader:
             if opt & 4:
                 self.zstr()
         elif tag == 17:                             # FONT_DEF inside the equation (before its first use)
-            self.uint(); self.zstr()
+            self.body_fonts.append((len(self.characters), tag, self.uint(), self.zstr()))
         elif tag == 19:                             # ENCODING_DEF inside the equation
             self.zstr()
         elif tag == 18:                             # EQN_PREFS
@@ -215,7 +217,7 @@ class Reader:
             raise Bad(f'unknown record {tag} at {self.p - 1}')
 
 
-def check(mtef):
+def parse(mtef):
     r = Reader(mtef)
     app = r.header()
     r.defs()
@@ -227,6 +229,11 @@ def check(mtef):
     rest = len(r.b) - r.p
     if rest > 0 and any(r.b[r.p:]):
         raise Bad(f'{rest} trailing bytes after the equation')
+    return app, r
+
+
+def check(mtef):
+    app, r = parse(mtef)
     return app, r.out
 
 

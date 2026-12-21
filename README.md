@@ -39,6 +39,7 @@ With an agent, ask for a manuscript, a section, a revision or an equation edit. 
 ```bash
 # new manuscript from JSON (see examples/demo_paper.json and references/input-schema.md)
 python scripts/build_paper.py examples/demo_paper.json -o paper.docx
+python scripts/mtef_compat.py paper.docx         # editable symbols, object and paragraph numbers
 python scripts/mathtype_gate.py paper.docx       # structural check of every MathType object
 
 # replace one equation in an existing manuscript with an equation from another MathType document
