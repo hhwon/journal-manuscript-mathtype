@@ -1,6 +1,6 @@
 ---
 name: journal-manuscript-mathtype
-description: "Inspect, preserve, edit or generate Word DOCX manuscripts containing native MathType OLE equations. Check MTEF, previews, equation numbering, cross-references and template fidelity. Use for actual Word or formula-object work."
+description: "Inspect, preserve, edit or generate Word DOCX manuscripts containing native MathType OLE equations. Check MTEF, previews, equation numbering, cross-references and template fidelity. Use for Word reviewer responses (逐条回复), tracked revisions (修订稿), red-marked and clean manuscripts, or formula-object work."
 ---
 
 # MathType in scientific Word documents
@@ -14,6 +14,8 @@ requested draft. Scientific writing, translation and hypothesis development
 do not require this toolchain on their own.
 
 ## Choose the operation
+
+- **Reviewer responses and manuscript revisions.** For 返修、逐条回复、修订模式、标红稿 or clean copies, first read [the revision and response workflow](references/reviewer-revisions.md). Preserve the submission baseline and latest author edits. Use the [editable response template](assets/Response_to_Reviewer_template.docx) when no project template takes precedence. Check the set with `scripts/check_revision_set.py` as applicable. Apply the object-specific steps below as needed.
 
 - **Inspect or preserve an existing document.** Read [the OLE editor guide](references/custom-ole-editor.md).
   Use `scripts/ole_editor.py list` or `extract` and identify the object by paragraph
